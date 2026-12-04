@@ -1,0 +1,22 @@
+Дата прогона (МСК): 2026-12-03
+Исходный код: b71220eaed90fd0f0dd21cc4cc065a4b29bcfc87
+Образ: sha256:669ce817e65a88d1c2e3915a45d1329d163f2eabcbfc5a3c90fe3f37fba777b6
+
+Python 3.14.8 и pytest 9.1.1. Проект spotly-prototype, база spotly_prototype_test.
+Одноразовый контейнер app с исходниками, смонтированными только для чтения.
+uv sync --locked
+uv run --no-sync pytest -q -p no:cacheprovider
+63 passed in 18.03s
+
+Проверки, на которые ссылаются прогоны:
+tests/test_api.py::test_invalid_draft_is_saved_and_restored
+tests/test_api.py::test_submit_validates_then_is_idempotent
+tests/test_photos.py::test_upload_retry_order_delete_and_isolation
+tests/test_catalog.py::test_catalog_filters_and_local_date
+tests/test_catalog.py::test_publication_requires_contact_and_metadata
+tests/test_catalog.py::test_publication_cli_lifecycle
+tests/test_catalog.py::test_catalog_card_and_cover_lifecycle
+
+Node.js 24.22.3
+node --test tests/*.mjs
+8 passed, 0 failed

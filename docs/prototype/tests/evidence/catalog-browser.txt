@@ -1,0 +1,9 @@
+Timestamp (Europe/Moscow): 2026-12-03 22:48:18 +0300
+Git: b71220eaed90fd0f0dd21cc4cc065a4b29bcfc87
+Image: sha256:669ce817e65a88d1c2e3915a45d1329d163f2eabcbfc5a3c90fe3f37fba777b6
+App revision: prototype-b71220eaed90
+Chrome: 158.0.8127.91
+T-01 name-only search «Арбате» | one card
+T-01 pass [1280 px] Frame Up на Арбате | one card | /catalog/35993fed-69a6-42c6-a77a-1cf18e03033c reload OK | 2026-12-12T18:00:00+03:00 | https://example.org/?event=frame-up-demo HTTP 200
+T-02 pass [390 px] Хаус на Лиговском | one card | /catalog/3da8adc6-677f-4121-b094-ad220a051206 reload OK | 2026-12-13T15:00:00+03:00 | https://example.org/?event=house-demo HTTP 200
+T-03 pass [1280 px] Москва / 2026-12-13 / Хаус | «Событий не найдено» | reset OK | 2 cards
