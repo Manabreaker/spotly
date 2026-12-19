@@ -3,5 +3,16 @@ spotly.awkward-scarlet.ru {
     request_body {
         max_size 32MB
     }
+    @original {
+        method GET
+        path /{$S3_BUCKET:spotly-originals}/originals/*
+        query X-Amz-Signature=*
+    }
+    reverse_proxy @original s3:8333 {
+        header_up -Cookie
+        header_up -Authorization
+        header_down Cache-Control "private, no-store"
+        header_down X-Content-Type-Options nosniff
+    }
     reverse_proxy app:8000
 }

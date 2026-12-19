@@ -14,6 +14,7 @@ from .api import check_key, router
 from .catalog_pages import catalog_router
 from .config import Settings
 from .db import database
+from .originals import OriginalStore
 from .photo_api import router as photo_router
 
 HERE = Path(__file__).parent
@@ -45,6 +46,7 @@ def build_app(settings=None):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
+    app.state.originals = OriginalStore(settings, public=True) if settings.s3_endpoint else None
     app.include_router(router)
     app.include_router(photo_router)
     app.include_router(catalog_router)

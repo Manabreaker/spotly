@@ -212,6 +212,11 @@ function drawPhotos(readonly=false,target=$("photos")){
     const img=document.createElement("img");img.src=p.thumbnail;img.alt=p.name;card.append(img);
     if(i===0){const badge=document.createElement("span");badge.className="cover-badge";badge.textContent="Обложка";card.append(badge);}
     const name=document.createElement("span");name.className="photo-name";name.textContent=p.name;card.append(name);
+    const download=document.createElement("a");
+    download.href=p.original;download.download=p.name;
+    download.textContent="Скачать оригинал";
+    download.setAttribute("aria-label","Скачать оригинал "+p.name);
+    card.append(download);
     if(!readonly){
       const controls=document.createElement("div");controls.className="photo-actions";
       for(const[label,title,disabled,action]of [

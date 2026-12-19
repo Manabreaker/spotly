@@ -264,6 +264,14 @@
   white-space: nowrap;
 }
 
+.photo a {
+  display: block;
+  margin: 4px 4px 8px;
+  color: var(--ink);
+  font-size: 12px;
+  text-underline-offset: 2px;
+}
+
 .cover-badge {
   position: absolute;
   top: 8px;

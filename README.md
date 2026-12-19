@@ -41,8 +41,9 @@ sudo docker compose exec -T app python -m spotly.catalog_admin unpublish "$EVENT
 Установите uv из официального реестра и выполните `uv sync --locked`. Нужен PostgreSQL 18. Пример отдельной тестовой базы:
 
 ```sh
-docker run -d --name spotly-test-pg -e POSTGRES_PASSWORD=spotly-test-only -e POSTGRES_DB=spotly_regression_test -p 127.0.0.1:55432:5432 postgres:18
-export DATABASE_URL=postgresql+psycopg://postgres:spotly-test-only@127.0.0.1:55432/spotly_regression_test
+export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+docker run -d --name spotly-test-pg -e POSTGRES_PASSWORD -e POSTGRES_DB=spotly_regression_test -p 127.0.0.1:55432:5432 postgres:18
+export DATABASE_URL="postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@127.0.0.1:55432/spotly_regression_test"
 uv run alembic upgrade head
 uv run uvicorn spotly.main:build_app --factory --port 8765 --no-access-log
 ```
@@ -52,7 +53,7 @@ uv run uvicorn spotly.main:build_app --factory --port 8765 --no-access-log
 Для ручной браузерной проверки используйте другую базу. API-тесты пересоздают таблицы только в явно указанной базе с суффиксом `_test`; не указывайте базу с сохраняемыми записями.
 
 ```sh
-TEST_DATABASE_URL=postgresql+psycopg://postgres:spotly-test-only@127.0.0.1:55432/spotly_regression_test uv run pytest -q
+TEST_DATABASE_URL="$DATABASE_URL" uv run pytest -q
 uv run ruff check spotly tests migrations
 uv run ruff format --check spotly tests migrations
 node --check spotly/static/form.js
@@ -78,7 +79,22 @@ node --test tests/*.mjs
 
 `attempts` содержит текущие и перезапущенные попытки, `events` — созданные мероприятия, `activities` — историю действий и снимки значений, `feedback` — отзывы, `photos` — сведения об изображениях. Для исследования используется производный внутренний participant_id, а не копия кода доступа в каждом событии. Идентификатор попытки связывает записи. Текст ответов и полные внешние ссылки сохраняются по согласованному ТЗ; предупредите участников до выдачи ссылки.
 
-Оригиналы и WebP-превью хранятся в `data/photos`. Перезапуск формы или удаление фотографии из видимого списка не удаляет прежнюю историю и файл. Созданные браузерной проверкой записи также остаются.
+В `data/photos` хранятся WebP-превью, миниатюры, оригиналы до завершения обработки и старые фотографии. Перезапуск формы или удаление фотографии из видимого списка сохраняет историю и файл.
+
+## Оригиналы в S3 · квест 10, вариант А
+
+Для запуска с SeaweedFS добавьте в закрытый `.env` параметры `COMPOSE_FILE=compose.yaml:compose.s3.yaml`, `S3_BUCKET=spotly-originals`, `S3_ENDPOINT=http://s3:8333` и `S3_PUBLIC_ENDPOINT=https://spotly.awkward-scarlet.ru`. Для `S3_ACCESS_KEY` и `S3_SECRET_KEY` сгенерируйте отдельные случайные значения. Запустите `sudo bash scripts/deploy.sh`. SeaweedFS создаёт бакет и хранит данные в `data/seaweed`.
+
+Организатор загружает фотографию в форме. Раньше API отдавал оригинал с диска. Теперь воркер проверяет изображение, записывает оригинал через Boto3 и после фиксации адреса `s3://<бакет>/<ключ>` в PostgreSQL удаляет рабочую копию. По кнопке «Скачать оригинал» приложение проверяет принадлежность фотографии форме и перенаправляет браузер на подписанный GET через Caddy. Ссылка действует пять минут.
+
+Для проверки загрузите новый JPEG, скачайте оригинал и сравните файлы командой `shasum -a 256 исходник.jpg скачанный.jpg`. В Network сравните путь второго запроса после HTTP 307 с полем `original` из запроса ниже. Чтобы проверить размер объекта непосредственно в бакете, подставьте его ключ без имени бакета.
+
+```sh
+sudo docker compose exec -T db psql -U postgres -d spotly -c "SELECT id, original, size FROM photos ORDER BY created_at DESC LIMIT 1"
+sudo docker compose exec -T app python -c 'from spotly.originals import OriginalStore, Settings; import sys; s = OriginalStore(Settings()); print(s.client.head_object(Bucket=s.bucket, Key=sys.argv[1])["ContentLength"])' 'КЛЮЧ'
+```
+
+На локальном стенде для `spotly-originals/originals/3b295542-126b-4c02-9a91-a2730e42e589/1f64afe2-9aed-493b-ac26-5b54b3be0098/original.jpg` совпали размер 8790 байт и SHA-256 `098fb008d0f523e9ea541d0be9fc9d2f2754b6ea180acede28122a84eef4d76b`. В каталоге фотографии остались только два WebP. После перезапуска SeaweedFS оригинал скачался с той же контрольной суммой.
 
 ## Резервные копии
 
@@ -94,3 +110,5 @@ sudo docker compose exec -T db pg_restore -U postgres -d spotly_restore_check --
 ```
 
 Проверьте количество мероприятий, попыток, событий и наличие фотографий по манифесту. Рабочая база называется `spotly`; тестовые команды её не очищают.
+
+Если в копии есть `s3-originals.tar`, восстановите его в пустой бакет с тем же именем на отдельном стенде восстановления через `docker compose exec -T app python -m spotly.originals restore < s3-originals.tar`. Для проверки сопоставьте ключи с `s3-files.txt`.

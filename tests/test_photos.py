@@ -4,6 +4,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -13,6 +15,7 @@ from sqlalchemy.orm import Session
 from test_api import opened, payload
 
 from spotly.models import PhotoJob
+from spotly.photo_jobs_worker import process_one
 
 
 def upload(client, key, state, upload_id=None, name="photo.jpg", content=None):
@@ -50,6 +53,39 @@ def run_worker(client, *args, exit_code=0):
     )
     assert run.returncode == exit_code, run.stderr
     return run.stderr
+
+
+def test_s3_original_is_private_and_local_input_survives_retry(client, tmp_path):
+    key, state = opened(client)
+    job_id = upload(client, key, state).json()["job_id"]
+    store = Mock(prefix="s3://photos/")
+    uri = f"{store.prefix}originals/{job_id}/attempt/original.jpg"
+    store.upload.side_effect = [OSError("unavailable"), uri]
+    store.download_url.return_value = "https://example.org/download"
+    client.app.state.originals = store
+    args = SimpleNamespace(lease_seconds=1, crash_after_claim=False, pause_after_claim=0)
+
+    def process():
+        return client.portal.call(process_one, client.app.state.sessions, tmp_path, args, store)
+
+    assert process()
+    original = tmp_path / "photos" / job_id / "original.jpg"
+    assert original.is_file()
+    assert job_status(client, key, job_id).json()["status"] == "processing"
+    time.sleep(1.1)
+    args.lease_seconds = 90
+    assert process()
+    assert not original.exists()
+    photo = client.get(f"/api/forms/{key}").json()["photos"][0]
+    assert client.get(photo["thumbnail"]).status_code == 200
+    other, _ = opened(client)
+    assert client.get(photo["original"].replace(key, other)).status_code == 404
+    store.download_url.assert_not_called()
+    response = client.get(photo["original"], follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == store.download_url.return_value
+    assert "no-store" in response.headers["cache-control"]
+    store.download_url.assert_called_once_with(uri, "photo.jpg")
 
 
 def test_upload_retry_order_delete_and_isolation(client):

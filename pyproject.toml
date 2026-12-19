@@ -6,7 +6,7 @@ dependencies = [
  "fastapi>=0.119", "uvicorn[standard]>=0.37", "sqlalchemy[asyncio]>=2.0,<2.1",
  "psycopg[binary]>=3.2,<4", "alembic>=1.16,<2", "pydantic-settings>=2.10",
  "jinja2>=3.1", "python-multipart>=0.0.20", "pillow>=12", "pillow-heif>=1",
- "tzdata"
+ "tzdata", "boto3>=1.40,<2"
 ]
 [dependency-groups]
 dev = [

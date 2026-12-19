@@ -17,12 +17,22 @@ photo_files_sql='SELECT original FROM photos UNION SELECT preview FROM photos UN
 if [[ $(docker compose exec -T db psql -U postgres -d spotly -Atc "SELECT to_regclass('photo_jobs') IS NOT NULL") == t ]]; then
     photo_files_sql+=" UNION SELECT original FROM photo_jobs WHERE status IN ('queued', 'processing')"
 fi
-docker compose exec -T db psql -U postgres -d spotly -Atc "$photo_files_sql ORDER BY 1" > "$target/photo-files.txt"
+docker compose exec -T db psql -U postgres -d spotly -Atc "$photo_files_sql ORDER BY 1" > "$target/locations.txt"
+sed '/^s3:\/\//d' "$target/locations.txt" > "$target/photo-files.txt"
+sed -n '/^s3:\/\//p' "$target/locations.txt" > "$target/s3-files.txt"
 tar -C data -cf "$target/photos.tar" --files-from="$PWD/$target/photo-files.txt"
 exec 8<&-
+archives=(postgres.dump photos.tar)
+if [[ -s "$target/s3-files.txt" ]]; then
+    docker compose exec -T app python -m spotly.originals backup < "$target/s3-files.txt" > "$target/s3-originals.tar"
+    archives+=(s3-originals.tar)
+fi
 cp compose.yaml Caddyfile Dockerfile pyproject.toml uv.lock "$target/"
+if [[ -f compose.s3.yaml ]]; then
+    cp compose.s3.yaml "$target/"
+fi
 git rev-parse HEAD > "$target/revision.txt" 2>/dev/null || printf '%s\n' "${APP_REVISION:-unknown}" > "$target/revision.txt"
-(cd "$target" && sha256sum postgres.dump photos.tar > SHA256SUMS)
+(cd "$target" && sha256sum "${archives[@]}" > SHA256SUMS)
 mv "$target" "data/backups/$stamp"
 printf "%s backup_ok %s\n" "$(date -u +%FT%TZ)" "$stamp" >> data/backups/status.log
 free_percent=$(df -P . | awk 'NR==2 {gsub(/%/,"",$5); print 100-$5}')

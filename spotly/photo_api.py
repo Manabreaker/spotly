@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import Field
 from sqlalchemy import select, text
 
@@ -211,11 +211,20 @@ async def get_photo(key: str, photo_id: str, variant: str, request: Request):
         photo = await session.get(Photo, photo_id)
         if not photo or photo.invitation_key != key:
             raise HTTPException(404)
-        path = request.app.state.settings.data_dir / getattr(photo, variant)
-        if not path.is_file():
-            raise HTTPException(404)
-        return FileResponse(
-            path,
-            media_type=photo.media_type if variant == "original" else "image/webp",
-            headers={"Cache-Control": "private, max-age=3600"},
+    location = getattr(photo, variant)
+    if variant == "original" and location.startswith("s3://"):
+        store = request.app.state.originals
+        if store is None or not location.startswith(store.prefix):
+            raise HTTPException(503, "Хранилище фотографий недоступно")
+        return RedirectResponse(
+            store.download_url(location, photo.name), headers={"Cache-Control": "private, no-store"}
         )
+    path = request.app.state.settings.data_dir / location
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(
+        path,
+        filename=photo.name if variant == "original" else None,
+        media_type=photo.media_type if variant == "original" else "image/webp",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )

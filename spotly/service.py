@@ -90,6 +90,7 @@ async def state_of(session, inv, attempt):
                 width=p.width,
                 height=p.height,
                 size=p.size,
+                original=f"/api/forms/{inv.key}/photos/{p.id}/original",
                 thumbnail=f"/api/forms/{inv.key}/photos/{p.id}/thumbnail",
                 preview=f"/api/forms/{inv.key}/photos/{p.id}/preview",
             )
